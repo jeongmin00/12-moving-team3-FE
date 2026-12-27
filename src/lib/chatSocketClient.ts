@@ -12,6 +12,7 @@ import type {
   ChatLeavePayload,
   ChatSocketErrorPayload,
   ChatSocketMessagePayload,
+  ChatSocketMessageUpdatedPayload,
   ChatSocketPartnerLeftPayload,
   ChatSocketReadPayload,
   ChatSocketUnreadPayload,
@@ -32,6 +33,9 @@ interface ChatClientToServerEvents {
 interface ChatServerToClientEvents {
   [CHAT_SOCKET_SERVER_EVENTS.MESSAGE]: (
     payload: ChatSocketMessagePayload
+  ) => void;
+  [CHAT_SOCKET_SERVER_EVENTS.MESSAGE_UPDATED]: (
+    payload: ChatSocketMessageUpdatedPayload
   ) => void;
   [CHAT_SOCKET_SERVER_EVENTS.READ]: (payload: ChatSocketReadPayload) => void;
   [CHAT_SOCKET_SERVER_EVENTS.UNREAD]: (

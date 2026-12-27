@@ -15,9 +15,7 @@ export type ChatFilterAction = 'allow' | 'mask' | 'block';
 
 /** BE 필터 reason code (#432, FE #357) */
 export type ChatFilterReasonCode =
-  | 'PROFANITY'
-  | 'PERSONAL_INFO_PHONE'
-  | 'PERSONAL_INFO_ACCOUNT';
+  'PROFANITY' | 'PERSONAL_INFO_PHONE' | 'PERSONAL_INFO_ACCOUNT';
 
 /** 채팅 상대방 요약 */
 export interface ChatPartner {
@@ -120,8 +118,7 @@ export interface CreateCommunityChatRoomRequest {
 
 /** POST /api/chat/rooms — 생성 요청 */
 export type CreateChatRoomRequest =
-  | CreateEstimateChatRoomRequest
-  | CreateCommunityChatRoomRequest;
+  CreateEstimateChatRoomRequest | CreateCommunityChatRoomRequest;
 
 /** POST /api/chat/rooms — 생성/기존 방 반환 */
 export interface CreateChatRoomData {
@@ -167,6 +164,8 @@ export interface ChatMessage {
 /** GET /api/chat/rooms/:roomId/messages 쿼리 */
 export interface GetChatMessagesParams {
   before?: number;
+  /** 이 messageId 다음 메시지 조회 (재연결 후 놓친 메시지). before와 함께 쓸 수 없음 */
+  after?: number;
   /** 기본 30, 최대 100 */
   limit?: number;
 }
@@ -202,8 +201,7 @@ export interface SendChatImageMessageRequest {
 }
 
 export type SendChatMessageRequest =
-  | SendChatTextMessageRequest
-  | SendChatImageMessageRequest;
+  SendChatTextMessageRequest | SendChatImageMessageRequest;
 
 /** POST /api/chat/rooms/:roomId/messages — 응답 data (attachments = view URL[]) */
 export type SendChatMessageData = ChatMessage;
@@ -261,6 +259,14 @@ export interface ChatLeavePayload {
 export interface ChatSocketMessagePayload {
   roomId: number;
   message: ChatMessage;
+}
+
+/** Socket: chat:message-updated — 관리자 검토로 내용이 바뀐 메시지 */
+export interface ChatSocketMessageUpdatedPayload {
+  roomId: number;
+  messageId: number;
+  content: string;
+  isFiltered: boolean;
 }
 
 export interface ChatSocketReadPayload {

@@ -8,6 +8,7 @@ import type {
   ChatRoomDetailResponse,
   ChatRoomListResponse,
   ChatSocketMessagePayload,
+  ChatSocketMessageUpdatedPayload,
   ChatSocketPartnerLeftPayload,
   ChatSocketReadPayload,
   ChatSocketUnreadPayload,
@@ -232,6 +233,51 @@ export const applySocketMessageToCaches = (
 
   updateRoomsListCache(queryClient, (rooms) =>
     applyLastMessageToChatRoomsList(rooms, roomId, lastMessage)
+  );
+};
+
+/**
+ * `chat:message-updated` — 관리자가 가림을 푼 메시지의 내용만 바꾼다.
+ * 방 목록의 마지막 메시지가 같은 메시지면 미리보기도 바꾼다.
+ */
+export const applySocketMessageUpdatedToCaches = (
+  queryClient: QueryClient,
+  payload: ChatSocketMessageUpdatedPayload
+): void => {
+  const { roomId, messageId, content, isFiltered } = payload;
+
+  queryClient.setQueryData<InfiniteData<ChatMessagesResponse>>(
+    chatQueryKeys.messages(roomId),
+    (current) =>
+      current && {
+        ...current,
+        pages: current.pages.map((page) => ({
+          ...page,
+          data: {
+            messages: page.data.messages.map((message) => {
+              if (message.messageId !== messageId) {
+                return message;
+              }
+              // 전송 직후 붙은 필터 표시 정보는 더 이상 맞지 않으므로 지운다.
+              return {
+                ...message,
+                content,
+                isFiltered,
+                filterAction: undefined,
+                filterReasonCodes: undefined,
+              };
+            }),
+          },
+        })),
+      }
+  );
+
+  updateRoomsListCache(queryClient, (rooms) =>
+    rooms.map((room) =>
+      room.roomId === roomId && room.lastMessage?.messageId === messageId
+        ? { ...room, lastMessage: { ...room.lastMessage, content } }
+        : room
+    )
   );
 };
 

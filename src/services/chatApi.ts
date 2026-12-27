@@ -98,7 +98,7 @@ export const getChatUnreadCount = (): Promise<ChatUnreadCountResponse> => {
   });
 };
 
-/** GET /api/chat/rooms/:roomId/messages — 메시지 이력 (before/limit) */
+/** GET /api/chat/rooms/:roomId/messages — 메시지 이력 (before 또는 after, limit) */
 export const getChatMessages = (
   roomId: number,
   params: GetChatMessagesParams = {}
@@ -107,6 +107,9 @@ export const getChatMessages = (
 
   if (params.before !== undefined) {
     searchParams.set('before', String(params.before));
+  }
+  if (params.after !== undefined) {
+    searchParams.set('after', String(params.after));
   }
   if (params.limit !== undefined) {
     searchParams.set('limit', String(params.limit));
@@ -124,15 +127,19 @@ export const getChatMessages = (
  * 이미지 계약:
  * - 요청 `attachments` = s3Key[] (view URL 금지)
  * - 응답 `attachments` = 조회용 Presigned GET URL[] (유효 1시간)
+ *
+ * idempotencyKey가 같으면 서버가 새로 저장하지 않고 처음 저장한 메시지를 돌려준다.
  */
 export const sendChatMessage = (
   roomId: number,
-  body: SendChatMessageRequest
+  body: SendChatMessageRequest,
+  idempotencyKey: string
 ): Promise<SendChatMessageResponse> => {
   return chatFetch<SendChatMessageResponse>(
     `/api/chat/rooms/${roomId}/messages`,
     {
       method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(body),
     }
   );

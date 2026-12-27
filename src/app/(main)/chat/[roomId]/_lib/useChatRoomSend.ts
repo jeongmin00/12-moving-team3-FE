@@ -6,7 +6,10 @@ import { useSendChatMessage } from '@/hooks/useChat';
 import { useToast } from '@/hooks/useToast';
 import { useTranslation } from '@/i18n/useTranslation';
 import { ApiError } from '@/lib/apiClient';
+import { createSendKeyStore } from '@/lib/chatSendRetry';
 import { uploadChatImage } from '@/lib/uploadChatImage';
+
+import type { SendChatMessageRequest } from '@/types/chat';
 
 interface UseChatRoomSendParams {
   roomId: number;
@@ -24,6 +27,15 @@ export const useChatRoomSend = ({
   const { showToast } = useToast();
   const sendMutation = useSendChatMessage(roomId);
   const [isUploadingImages, setIsUploadingImages] = useState(false);
+  const [sendKeys] = useState(() => createSendKeyStore());
+
+  const send = async (body: SendChatMessageRequest) => {
+    await sendMutation.mutateAsync({
+      body,
+      idempotencyKey: sendKeys.keyFor(body),
+    });
+    sendKeys.clear();
+  };
 
   const handleSend = async (content: string) => {
     if (!isMessagingAllowed) {
@@ -31,10 +43,7 @@ export const useChatRoomSend = ({
     }
 
     try {
-      await sendMutation.mutateAsync({
-        messageType: 'TEXT',
-        content,
-      });
+      await send({ messageType: 'TEXT', content });
       onMessageSent();
     } catch (error) {
       const message =
@@ -52,10 +61,7 @@ export const useChatRoomSend = ({
     setIsUploadingImages(true);
     try {
       const attachments = await Promise.all(files.map(uploadChatImage));
-      await sendMutation.mutateAsync({
-        messageType: 'IMAGE',
-        attachments,
-      });
+      await send({ messageType: 'IMAGE', attachments });
       onMessageSent();
     } catch (error) {
       const message =

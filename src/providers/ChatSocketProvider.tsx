@@ -15,8 +15,10 @@ import {
 import { CHAT_SOCKET_SERVER_EVENTS } from '@/constants/chatSocket';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
+import { createChatReconnectSync } from '@/lib/chatReconnectSync';
 import {
   applySocketMessageToCaches,
+  applySocketMessageUpdatedToCaches,
   applySocketPartnerLeftToCaches,
   applySocketReadToCaches,
   applySocketUnreadToCaches,
@@ -35,6 +37,7 @@ import {
 import type {
   ChatSocketErrorPayload,
   ChatSocketMessagePayload,
+  ChatSocketMessageUpdatedPayload,
   ChatSocketPartnerLeftPayload,
   ChatSocketReadPayload,
   ChatSocketUnreadPayload,
@@ -58,6 +61,7 @@ interface ChatSocketProviderProps {
  * 전송·읽음·나가기는 REST 훅을 유지한다.
  * SUSPENDED는 Socket.IO가 거부되므로 연결하지 않는다.
  * `chat:read` 수신 시 방 상세·목록 캐시의 partner 읽음 커서를 전진 반영한다.
+ * 재연결되면 끊긴 동안 온 메시지를 채운다.
  * `chat:partner-left` 수신 시 방 상세의 isPartnerLeft를 갱신한다.
  */
 export const ChatSocketProvider = ({ children }: ChatSocketProviderProps) => {
@@ -101,6 +105,20 @@ export const ChatSocketProvider = ({ children }: ChatSocketProviderProps) => {
       applySocketMessageToCaches(queryClientRef.current, payload);
     };
 
+    const handleMessageUpdated = (payload: ChatSocketMessageUpdatedPayload) => {
+      applySocketMessageUpdatedToCaches(queryClientRef.current, payload);
+    };
+
+    // 처음 연결은 화면이 이력을 직접 불러오므로, 끊겼다가 다시 연결된 때만 채운다.
+    const syncMissedMessages = createChatReconnectSync();
+    let hasConnectedOnce = socket.connected;
+    const handleConnect = () => {
+      if (hasConnectedOnce) {
+        void syncMissedMessages(queryClientRef.current);
+      }
+      hasConnectedOnce = true;
+    };
+
     const handleRead = (payload: ChatSocketReadPayload) => {
       const currentUserId = userIdRef.current;
       if (!currentUserId) {
@@ -124,6 +142,8 @@ export const ChatSocketProvider = ({ children }: ChatSocketProviderProps) => {
     };
 
     socket.on(CHAT_SOCKET_SERVER_EVENTS.MESSAGE, handleMessage);
+    socket.on('connect', handleConnect);
+    socket.on(CHAT_SOCKET_SERVER_EVENTS.MESSAGE_UPDATED, handleMessageUpdated);
     socket.on(CHAT_SOCKET_SERVER_EVENTS.READ, handleRead);
     socket.on(CHAT_SOCKET_SERVER_EVENTS.UNREAD, handleUnread);
     socket.on(CHAT_SOCKET_SERVER_EVENTS.PARTNER_LEFT, handlePartnerLeft);
@@ -131,6 +151,11 @@ export const ChatSocketProvider = ({ children }: ChatSocketProviderProps) => {
 
     return () => {
       socket.off(CHAT_SOCKET_SERVER_EVENTS.MESSAGE, handleMessage);
+      socket.off('connect', handleConnect);
+      socket.off(
+        CHAT_SOCKET_SERVER_EVENTS.MESSAGE_UPDATED,
+        handleMessageUpdated
+      );
       socket.off(CHAT_SOCKET_SERVER_EVENTS.READ, handleRead);
       socket.off(CHAT_SOCKET_SERVER_EVENTS.UNREAD, handleUnread);
       socket.off(CHAT_SOCKET_SERVER_EVENTS.PARTNER_LEFT, handlePartnerLeft);

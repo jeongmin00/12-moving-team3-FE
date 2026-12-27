@@ -25,6 +25,8 @@ export const chatQueryKeys = {
    * `roomDetail(id)` 전부와 prefix 매칭. SSE·견적 등 크로스 도메인 invalidate용.
    */
   roomDetails: () => [...chatQueryKeys.all, 'room'] as const,
+  /** 메시지 이력 전체 prefix — `['chat','messages']`. 재연결 동기화용 */
+  messagesAll: () => [...chatQueryKeys.all, 'messages'] as const,
   /** 메시지 이력 — `['chat','messages', roomId]` */
   messages: (roomId: number) =>
     [...chatQueryKeys.all, 'messages', roomId] as const,

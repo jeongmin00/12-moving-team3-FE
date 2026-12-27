@@ -15,6 +15,7 @@ import { chatQueryKeys } from '@/constants/queryKey';
 import { ApiError } from '@/lib/apiClient';
 import { updateRoomsListCache } from '@/lib/chatQueryCache';
 import { applyLastMessageToChatRoomsList } from '@/lib/chatRoomListSort';
+import { isUnknownResultError } from '@/lib/chatSendRetry';
 import {
   createChatRoom,
   getChatMessages,
@@ -272,12 +273,25 @@ const applySentMessageToCaches = (
   );
 };
 
-/** POST /api/chat/rooms/:roomId/messages — TEXT/IMAGE 전송 */
+interface SendChatMessageVariables {
+  body: SendChatMessageRequest;
+  /** 같은 메시지를 다시 보낼 때는 같은 키를 쓴다 */
+  idempotencyKey: string;
+}
+
+/**
+ * POST /api/chat/rooms/:roomId/messages — TEXT/IMAGE 전송.
+ * 응답을 못 받아 저장 여부를 모를 때만 같은 키로 다시 보낸다.
+ */
 export const useSendChatMessage = (roomId: number) => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (body: SendChatMessageRequest) => sendChatMessage(roomId, body),
+    mutationFn: ({ body, idempotencyKey }: SendChatMessageVariables) =>
+      sendChatMessage(roomId, body, idempotencyKey),
+    retry: (failureCount, error) =>
+      failureCount < 2 && isUnknownResultError(error),
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 4000),
     onSuccess: (response) => {
       applySentMessageToCaches(queryClient, roomId, response.data);
     },
@@ -330,7 +344,9 @@ const removeLeftRoomFromCache = (
     rooms.filter((room) => room.roomId !== roomId)
   );
 
-  void queryClient.cancelQueries({ queryKey: chatQueryKeys.roomDetail(roomId) });
+  void queryClient.cancelQueries({
+    queryKey: chatQueryKeys.roomDetail(roomId),
+  });
   void queryClient.cancelQueries({ queryKey: chatQueryKeys.messages(roomId) });
 };
 
